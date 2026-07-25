@@ -2,62 +2,70 @@
 ![](/demo_editorial_engine.png)  
 ![](/demo_dragon.jpg)
 
-## English:
-
 # Pretext-py
 
-A Python rewrite of [chenglou/pretext](https://github.com/chenglou/pretext/commit/ac49b09b7d83ede19581fa94a8b892b07d309baf) — fast, accurate, and concise text measurement and layout.
-
-## Compatibility
-
-### Intl.Segmenter
-
-This project uses another project of mine: [intl-segmenter-py](https://github.com/hyj1230/intl-segmenter-py).
-Due to technical reasons, **setting `locales` is not currently supported**. Therefore, we additionally provide a way to customize the `Segmenter`; see [custom_segmenter.md](/custom_segmenter.md).
-If you have any information on fully implementing `Intl.Segmenter`, please let me know.
-
-### measureText
-
-Only a simple implementation using `pygame` is provided in `pretext_py/py_canvas`. Therefore, when using this project, you should also replace the `measureText` implementation; see [custom_canvas.md](/custom_canvas.md).
-
-## Tests
-
-Only two tests in `pretext_py/layout_test.py` currently fail, because the built‑in `Intl.Segmenter` still has minor differences from the JavaScript version.
-
-## Demo
-
-Currently two demos have been ported:
-
-1. [dragon_fast.py](/dragon_fast.py) – Due to font and pygame limitations, some characters (e.g., Arabic and emoji) may not render correctly.
-2. [editorial_engine.py](/editorial_engine.py) – Renders very well with excellent visual effects.
+> A Python rewrite of [chenglou/pretext](https://github.com/chenglou/pretext) – fast, accurate, and concise text measurement and layout.
 
 ---
 
-## 中文：
+## English
 
-# Pretext-py
+### Overview
 
-使用 Python 重写的 [chenglou/pretext](https://github.com/chenglou/pretext/commit/ac49b09b7d83ede19581fa94a8b892b07d309baf) —— 快速、准确、简洁的文本测量与布局。
+**Pretext-py** brings the powerful text layout engine from the original JavaScript library to Python. It excels at precise line breaking, character segmentation, and advanced typographic control, making it ideal for applications that require complex text rendering (e.g., editorial design, dynamic typesetting, and creative coding).
 
-## 兼容性
+### Compatibility
 
-### Intl.Segmenter
+#### `Intl.Segmenter`
 
-使用了我的另一个项目：[intl-segmenter-py](https://github.com/hyj1230/intl-segmenter-py)。
-由于技术原因，**暂不支持 `locales` 的设置**，因此我们额外提供了自定义 `Segmenter` 的方法，详见 [custom_segmenter.md](/custom_segmenter.md)。
-如果你有关于完整实现 `Intl.Segmenter` 的任何信息，欢迎告知我。
+This project depends on my other library: [`intl-segmenter-py`](https://github.com/hyj1230/intl-segmenter-py).  
+Due to current technical limitations, **setting custom `locales` is not yet supported**. However, you can provide your own `Segmenter` implementation – see [custom_segmenter.md](./custom_segmenter.md) for details.
 
-### measureText
+If you have any insights on how to fully replicate the `Intl.Segmenter` API in Python, please reach out – contributions and suggestions are welcome!
 
-仅在 `pretext_py/py_canvas` 中使用 `pygame` 进行了简单实现，因此在使用本项目时，您也应替换 `measureText` 的实现，详见 [custom_canvas.md](/custom_canvas.md)。
+#### `measureText`
 
-## 测试
+The default implementation uses `pygame` (located in `pretext_py/py_canvas`) and is intentionally kept minimal. For production use, you should replace it with your own measurement function. Refer to [custom_canvas.md](./custom_canvas.md) for guidance.
 
-`pretext_py/layout_test.py` 中仅有两个测试未通过，因为内置的 `Intl.Segmenter` 与 JavaScript 版本仍存在些许差异。
+### Tests
 
-## 示例
+Currently, only **two tests** in `pretext_py/layout_test.py` are failing. The discrepancies stem from minor differences between the built‑in `Intl.Segmenter` and its JavaScript counterpart – these will be addressed in future updates.
 
-目前还原了两个示例：
+### Demos
 
-1. [dragon_fast.py](/dragon_fast.py) – 由于字体和 pygame 的限制，部分文字（如阿拉伯语和 emoji）可能无法正常渲染。
-2. [editorial_engine.py](/editorial_engine.py) – 渲染效果非常出色，视觉效果极佳。
+Two examples have been ported so far:
+
+1. **[dragon_fast.py](./dragon_fast.py)** – Due to font constraints and Pygame limitations, some scripts (e.g., Arabic, emoji) may not render perfectly.  
+2. **[editorial_engine.py](./editorial_engine.py)** – Renders beautifully with impressive visual quality, showcasing the full potential of the layout engine.
+
+---
+
+## 中文
+
+### 概述
+
+**Pretext-py** 是 [chenglou/pretext](https://github.com/chenglou/pretext) 的 Python 重写版本，专注于快速、精确且简洁的文本测量与排版。它适用于需要复杂文本布局的场景，如编辑设计、动态排版和创意编程。
+
+### 兼容性
+
+#### `Intl.Segmenter`
+
+本项目使用了我的另一个库：[`intl-segmenter-py`](https://github.com/hyj1230/intl-segmenter-py)。  
+由于技术原因，**目前尚不支持设置自定义 `locales`**，但我们提供了自定义 `Segmenter` 的接口，详见 [custom_segmenter.md](./custom_segmenter.md)。
+
+如果您有关于完整实现 `Intl.Segmenter` 的任何信息或建议，欢迎告知！
+
+#### `measureText`
+
+默认实现位于 `pretext_py/py_canvas`，基于 `pygame` 提供了最简单的测量功能。在实际项目中，建议您替换为自己的测量函数，具体方法请参考 [custom_canvas.md](./custom_canvas.md)。
+
+### 测试
+
+目前 `pretext_py/layout_test.py` 中仅有 **两个测试用例未通过**，原因是内置的 `Intl.Segmenter` 与 JavaScript 版本仍存在细微差异，后续将持续优化。
+
+### 示例
+
+目前已移植两个示例：
+
+1. **[dragon_fast.py](./dragon_fast.py)** – 受字体和 Pygame 限制，部分字符（如阿拉伯文、emoji）可能渲染不完美。  
+2. **[editorial_engine.py](./editorial_engine.py)** – 渲染效果出色，视觉效果极佳，充分展示了排版引擎的能力。
