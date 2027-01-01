@@ -1,47 +1,9 @@
-import re
+from collections import OrderedDict
+
 import pygame
+from pretext_py.font_parsing import get_parsed_font
+
 pygame.font.init()
-
-
-# ------------------- 1. 字体信息解析 -------------------
-class ParsedFont:
-    """从 CSS font 简写字符串解析出的样式信息"""
-    def __init__(self, font_str: str):
-        self.font_str = font_str.strip()
-        pattern = r'''(?ix)
-            ^\s*
-            (normal|italic|oblique)?\s*               # style
-            (normal|bold|bolder|lighter|[1-9]00?)?\s* # weight
-            (\d+(?:\.\d+)?)(px|pt)?\s*                # size
-            (?:\/\s*\S+\s*)?                          # line-height (忽略)
-            (.+)                                      # family
-            \s*$
-        '''
-        m = re.match(pattern, self.font_str)
-        if not m:
-            raise ValueError(f"无法解析 font 字符串: {self.font_str!r}")
-
-        self.style = (m.group(1) or "normal").lower()     # normal, italic, oblique
-        self.weight_str = (m.group(2) or "normal").lower()
-        self.size_px = float(m.group(3))                  # 点数（1px ≈ 1pt）
-        # 字体族列表（逗号分隔）
-        self.families = [f.strip().strip("'\"") for f in m.group(5).split(",") if f.strip()]
-
-        # 转换 weight 为数值
-        weight_map = {
-            "normal": 400, "bold": 700,
-            "bolder": 700, "lighter": 300,
-        }
-        self.weight = weight_map.get(self.weight_str,
-                                     int(self.weight_str) if self.weight_str.isdigit() else 400)
-
-    @property
-    def is_bold(self) -> bool:
-        return self.weight >= 700
-
-    @property
-    def is_oblique(self) -> bool:
-        return self.style in ("italic", "oblique")
 
 
 # ------------------- 2. 字体注册与缓存 -------------------
@@ -49,11 +11,12 @@ class FontRegistry:
     """
     管理 family → 字体文件的映射，支持粗体/斜体的文件回退和缓存。
     """
-    def __init__(self):
+    def __init__(self, max_cached_fonts=64):
         # 存储已注册的字体文件路径
         self._paths = {}
         # 缓存已加载的 Font 对象，键为 (family, bold, oblique, size)
-        self._font_cache = {}
+        self._font_cache = OrderedDict()
+        self.max_cached_fonts = max_cached_fonts
 
     def register(self, family: str,
                  regular: str,
@@ -66,6 +29,10 @@ class FontRegistry:
         if bold:   self._paths[(family, True, False)] = bold
         if italic: self._paths[(family, False, True)] = italic
         if bold_italic: self._paths[(family, True, True)] = bold_italic
+        self._font_cache.clear()
+
+    def clear(self):
+        self._font_cache.clear()
 
     def get_font_path_and_native_style(self, family: str, bold: bool, oblique: bool):
         """
@@ -91,7 +58,9 @@ class FontRegistry:
         size_int = int(round(max(1.0, size)))
         key = (family.lower(), bold, oblique, size_int)
         if key in self._font_cache:
-            return self._font_cache[key]
+            font = self._font_cache[key]
+            self._font_cache.move_to_end(key)
+            return font
 
         path, native_bold, native_oblique = self.get_font_path_and_native_style(family, bold, oblique)
 
@@ -108,6 +77,8 @@ class FontRegistry:
             font.set_italic(True)
 
         self._font_cache[key] = font
+        if self.max_cached_fonts is not None and len(self._font_cache) > self.max_cached_fonts:
+            self._font_cache.popitem(last=False)
         return font
 
 
@@ -119,7 +90,7 @@ class Context:
     def __init__(self, registry = None):
         self.registry = registry or FontRegistry()
         self._font = '10px sans-serif'
-        self.font_parse = ParsedFont(self._font)
+        self.font_parse = get_parsed_font(self._font)
 
     @property
     def font(self):
@@ -128,7 +99,7 @@ class Context:
     @font.setter
     def font(self, value):
         self._font = value
-        self.font_parse = ParsedFont(self._font)
+        self.font_parse = get_parsed_font(self._font)
 
     def get_font(self):
         """根据当前样式获取字体对象"""
@@ -146,4 +117,3 @@ class Context:
         font = self.get_font()
         width = font.size(text)[0]
         return {'width': width}
-

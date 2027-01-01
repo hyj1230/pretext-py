@@ -61,6 +61,7 @@ registry = ctx.registry
 registry.register('monospace', './CHSansSC.ttf')
 
 InterFont = pygame.font.Font('./Inter.ttf', 14)
+HintFont = pygame.font.Font('./Inter.ttf', 12)
 
 # ---------- 鼠标状态 ----------
 mouse_x, mouse_y = W//2, H//2
@@ -889,7 +890,7 @@ def drawDragon(_time, surface):
         
         
         if isBreathingFire and i < 3:
-            sf, _ = font.render(dragonChars[ci], size=int(ws), fgcolor=(0xff, 0xcc, 0, int(255 * 0.3)))
+            sf, _ = font.render(dragonChars[ci], size=int(size), fgcolor=(0xff, 0xcc, 0, int(255 * 0.3)))
             surface.blit(sf, sf.get_rect(center=(int(shakeX + chX[i] + off_x), int(shakeY + chY[i] + off_y))))
  
 
@@ -957,6 +958,20 @@ def drawFPS(surface):
     img = InterFont.render(str(round(clock.get_fps())) + ' FPS', True, (0x66, 0x66, 0x66))
     surface.blit(img, (int(shakeX + 20), int(shakeY + 40)))
 
+
+def drawHint(surface, elapsed):
+    # The original playground shows this for six seconds and fades it over
+    # the next 0.8s. The Python demo has keyboard presets instead of a panel.
+    if elapsed >= 6.8:
+        return
+    opacity = 0.2
+    if elapsed > 6.0:
+        opacity *= max(0.0, 1.0 - (elapsed - 6.0) / 0.8)
+    img = HintFont.render('click & hold for fire — drag through text — press 1–6 for presets', True, (255, 255, 255))
+    img.set_alpha(int(255 * opacity))
+    surface.blit(img, img.get_rect(midbottom=(W // 2, H - 20)))
+
+
 # ---------- 主循环 ----------
 running = True
 last_time = pygame.time.get_ticks() / 1000.0
@@ -1020,6 +1035,7 @@ while running:
     drawParticles(__time, screen)
     drawCursor(__time, screen)
     drawFPS(screen)
+    drawHint(screen, __time)
 
     pygame.display.flip()
     clock.tick(114514)

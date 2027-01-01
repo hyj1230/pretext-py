@@ -1,47 +1,12 @@
-# 自定义 Intl.Sgementer
+# 自定义 Intl.Segmenter
 
 ## 概述
 
-`Segmenter.custom_grapheme` 和 `Segmenter.custom_word` 是类级别的可替换属性，允许您为 `Segmenter` 实例提供自定义的字符串分割逻辑，替代默认的 grapheme（字素）和 word（单词）分段实现。
+`Segmenter.custom_word` 是类级别的可替换属性，允许您为 `Segmenter` 实例提供自定义的词（word）分段逻辑，替代默认的 UAX #29 词边界实现。
 
----
+`Segmenter` 只暴露 `custom_word` 这一个可替换 hook；`prepare()`/`layout()` 的字素簇与断行规则来自 `pretext_py/graphemes.py` 和引擎数据，不经过 `Segmenter`。`Segmenter` 自身的默认 grapheme 分段仍可用于一般用途，但排版引擎不调用它。
 
-## `Segmenter.custom_grapheme`
-
-### 作用
-覆盖默认的字素分段算法。当设置该属性后，所有 `Segmenter` 实例（`granularity: 'grapheme'`）都将使用您提供的函数来分割字符串。
-
-### 函数签名
-```python
-custom_grapheme(input_str: str, locale: str, options: dict) -> Iterable[str]
-```
-
-#### 参数
-| 参数       | 类型   | 说明                                                                 |
-|-----------|--------|----------------------------------------------------------------------|
-| `input_str` | `str`  | 需要分割的原始字符串。                                                |
-| `locale`    | `str`  | 创建 `Segmenter` 时传入的语言环境（如 `'en'`, `'zh-CN'`）。           |
-| `options`   | `dict` | 创建 `Segmenter` 时传入的选项对象（包含 `granularity` 等属性）。      |
-
-#### 返回值
-一个 **可迭代对象**（如列表、生成器），其中的每个元素是一个 **字符串**，代表一个单独的字素段（grapheme segment）。
-
-### 示例
-```python
-from pretext_py import Segmenter
-
-def my_grapheme_split(text: str, locale: str, options: dict):
-    # 简单示例：按单个字符分割（不推荐用于生产）
-    for ch in text:
-        yield ch
-
-Segmenter.custom_grapheme = my_grapheme_split
-
-segmenter = Segmenter('en', {'granularity': 'grapheme'})
-segments = segmenter.segment("Hello 👨‍👩‍👧‍👦")
-for s in segments:
-    print(s['segment'])
-```
+> **与排版引擎的关系**：上游断行扫描在泰语、老挝语、高棉语和缅甸语词串中（以及 Blink/WebKit 视为词典分词的 Tai 文字串）读取 `Intl.Segmenter` 词边界，本移植用内嵌 `Segmenter` 替代。该内嵌实现只有 UAX #29 词边界，没有 ICU 词典，因此这些语言的断行可能与浏览器不同；可用 `custom_word` 提供自己的词切分。
 
 ---
 
@@ -100,7 +65,6 @@ for s in segments:
 
 将属性设为 `None` 即可恢复默认行为：
 ```python
-Segmenter.custom_grapheme = None
 Segmenter.custom_word = None
 ```
 
@@ -108,8 +72,10 @@ Segmenter.custom_word = None
 
 ## 注意事项
 
-1. **类级别作用域**：这两个属性属于 `Segmenter` 类本身，修改后会影响**所有**实例（包括已创建和将来创建的）。
+1. **类级别作用域**：`custom_word` 属于 `Segmenter` 类本身，修改后会影响**所有**实例（包括已创建和将来创建的）。
 2. **性能**：自定义函数每次调用 `segment()` 或 `containing()` 时都会被执行。对长字符串请确保高效实现。
+3. **测试依赖**：`test.py` 中的自定义 `custom_word` 示例依赖 `unicode-segment`（Python >= 3.9）；可通过 `pip install -e ".[test]"` 安装，未安装时该部分会被跳过。
+4. **已准备的 handle**：修改 `custom_word` 不会重算已经 `prepare` 的文本；如需采用新的词边界，请重新 `prepare`。
 
 ---
 
@@ -117,46 +83,11 @@ Segmenter.custom_word = None
 
 ## Overview
 
-`Segmenter.custom_grapheme` and `Segmenter.custom_word` are class-level replaceable attributes that allow you to provide custom string segmentation logic, overriding the default grapheme and word segmentation implementations.
+`Segmenter.custom_word` is a class-level replaceable attribute that lets you provide custom word segmentation logic for `Segmenter` instances, replacing the default UAX #29 word-boundary implementation.
 
----
+`Segmenter` exposes only `custom_word` as a replaceable hook; `prepare()`/`layout()` take grapheme clusters and break rules from `pretext_py/graphemes.py` and the generated engine data, not from `Segmenter`. `Segmenter` still supports default grapheme segmentation as a general-purpose utility, but the layout engine does not call it.
 
-## `Segmenter.custom_grapheme`
-
-### Purpose
-Overrides the default grapheme segmentation algorithm. When set, all `Segmenter` instances (with `granularity: 'grapheme'`) will use your provided function to split strings.
-
-### Function Signature
-```python
-custom_grapheme(input_str: str, locale: str, options: dict) -> Iterable[str]
-```
-
-#### Parameters
-| Parameter | Type   | Description |
-|-----------|--------|-------------|
-| `input_str` | `str`  | The raw string to be segmented. |
-| `locale`    | `str`  | The locale passed when creating the `Segmenter` (e.g., `'en'`, `'zh-CN'`). |
-| `options`   | `dict` | The options object passed when creating the `Segmenter` (contains `granularity`, etc.). |
-
-#### Return Value
-An **iterable** (e.g., list, generator) where each element is a **string** representing a single grapheme segment.
-
-### Example
-```python
-from pretext_py import Segmenter
-
-def my_grapheme_split(text: str, locale: str, options: dict):
-    # Simple example: split by individual character (not recommended for production)
-    for ch in text:
-        yield ch
-
-Segmenter.custom_grapheme = my_grapheme_split
-
-segmenter = Segmenter('en', {'granularity': 'grapheme'})
-segments = segmenter.segment("Hello 👨‍👩‍👧‍👦")
-for s in segments:
-    print(s['segment'])
-```
+> **Relation to the layout engine**: Upstream's scans read `Intl.Segmenter` word boundaries inside Thai, Lao, Khmer and Myanmar runs (and the Tai scripts Blink/WebKit treat as dictionary runs); this port substitutes the embedded `Segmenter`. That implementation implements UAX #29 word boundaries but not ICU's dictionaries, so breaks in those scripts may differ from browsers; supply your own word segmentation through `custom_word` if needed.
 
 ---
 
@@ -215,7 +146,6 @@ for s in segments:
 
 Set the attribute to `None` to restore default behavior:
 ```python
-Segmenter.custom_grapheme = None
 Segmenter.custom_word = None
 ```
 
@@ -223,5 +153,7 @@ Segmenter.custom_word = None
 
 ## Important Notes
 
-1. **Class-level scope**: These attributes belong to the `Segmenter` class itself. Modifying them affects **all** instances (both already created and future ones). For instance-level customization, consider subclassing or factory functions.
+1. **Class-level scope**: `custom_word` belongs to the `Segmenter` class itself. Modifying it affects **all** instances (both already created and future ones).
 2. **Performance**: The custom function is executed every time `segment()` or `containing()` is called. Ensure efficient implementation for long strings.
+3. **Test dependency**: The custom `custom_word` example in `test.py` depends on `unicode-segment` (Python >= 3.9); install it with `pip install -e ".[test]"`. That part is skipped when the package is missing.
+4. **Prepared handles**: Changing `custom_word` does not recompute already prepared text; prepare the text again to use the new word boundaries.

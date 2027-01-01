@@ -13,6 +13,7 @@ from .rich_inline import prepareRichInline, layoutNextRichInlineLineRange, \
 
 # Other helpers
 from .layout import clearCache, setLocale
+from .measurement import set_engine_profile
 
 from .py_canvas import set_custom_canvas
 from .intl_segmenter_py import String, Segmenter

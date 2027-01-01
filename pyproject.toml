@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pretext-py"
+version = "0.0.9"
+description = "A Python rewrite of chenglou/pretext - fast, accurate text measurement and layout."
+readme = {file = "README.md", content-type = "text/markdown"}
+# The AGPL license text ships via LICENSE and NOTICE.md carries the upstream
+# MIT/third-party notices. The PEP 621 license field is intentionally omitted:
+# its modern form needs setuptools >= 77 (Python >= 3.9), while the legacy
+# table is deprecated and scheduled to stop being supported.
+requires-python = ">=3.8"
+authors = [{name = "hyj1230"}]
+keywords = ["text", "layout", "measurement", "line-breaking", "bidi", "pygame"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.8",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Topic :: Text Processing",
+]
+
+[project.urls]
+Homepage = "https://github.com/hyj1230/pretext-py"
+Source = "https://github.com/hyj1230/pretext-py"
+"Bug Tracker" = "https://github.com/hyj1230/pretext-py/issues"
+
+[project.optional-dependencies]
+canvas = ["pygame"]
+demo = ["pygame", "numpy", "Pillow"]
+test = ["unicode-segment>=0.4.4; python_version >= '3.9'"]
+
+[tool.setuptools.packages.find]
+include = ["pretext_py*"]

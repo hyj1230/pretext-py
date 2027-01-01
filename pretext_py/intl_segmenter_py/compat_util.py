@@ -55,7 +55,7 @@ WhiteSpace = ''.join(map(chr, WhiteSpace))
 class String:
     def __init__(self, data):
         if isinstance(data, str):
-            self.data = data.encode(ENCODE_TYPE)
+            self.data = data.encode(ENCODE_TYPE, 'surrogatepass')
         elif isinstance(data, String):
             self.data = data.data
         elif isinstance(data, (bytes, bytearray)):
@@ -97,10 +97,10 @@ class String:
         return first
     
     def __str__(self):
-        return self.data.decode(ENCODE_TYPE)
-    
+        return self.data.decode(ENCODE_TYPE, 'surrogatepass')
+
     def __repr__(self):
-        return repr(self.data.decode(ENCODE_TYPE))
+        return repr(self.data.decode(ENCODE_TYPE, 'surrogatepass'))
 
     def slice(self, start: int, end: int = None):
         start = start or 0
@@ -119,7 +119,10 @@ class String:
         if isinstance(other, str):
             return str(self) == other
         return False
-    
+
+    def __hash__(self):
+        return hash(str(self))
+
     def __bool__(self):
         return bool(self.data)
     
@@ -136,6 +139,72 @@ class String:
             ch = self.data[i] * 0x100 + self.data[i + 1]
             if ch in codes: return True
         return False
+
+    @staticmethod
+    def _utf16_bytes(value):
+        if isinstance(value, String):
+            return value.data
+        if isinstance(value, str):
+            return value.encode(ENCODE_TYPE)
+        if isinstance(value, (bytes, bytearray)):
+            return bytes(value)
+        raise TypeError('expected str, String, bytes or bytearray')
+
+    def indexOf(self, needle, start: int = 0):
+        needleBytes = self._utf16_bytes(needle)
+        start = max(0, start)
+        limit = self.length * 2
+        if start >= self.length:
+            return -1 if needleBytes else self.length
+        pos = self.data.find(needleBytes, start * 2)
+        while pos >= 0:
+            if pos % 2 == 0:
+                return pos // 2
+            pos = self.data.find(needleBytes, pos + 1)
+        return -1 if needleBytes else min(start, self.length)
+
+    def lastIndexOf(self, needle, start: int = None):
+        needleBytes = self._utf16_bytes(needle)
+        if start is None or start > self.length:
+            start = self.length
+        end = max(0, start) * 2 + len(needleBytes)
+        pos = self.data.rfind(needleBytes, 0, end)
+        while pos >= 0:
+            if pos % 2 == 0:
+                return pos // 2
+            pos = self.data.rfind(needleBytes, 0, pos)
+        return -1
+
+    def includes(self, needle, start: int = 0):
+        return self.indexOf(needle, start) >= 0
+
+    def startsWith(self, needle):
+        needleBytes = self._utf16_bytes(needle)
+        return self.data.startswith(needleBytes)
+
+    def endsWith(self, needle):
+        needleBytes = self._utf16_bytes(needle)
+        return self.data.endswith(needleBytes)
+
+    def charAt(self, index: int):
+        if index < 0 or index >= self.length:
+            return String('')
+        return String(self.data[index * 2:index * 2 + 2])
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            start = 0 if index.start is None else index.start
+            stop = self.length if index.stop is None else index.stop
+            return self.slice(start, stop)
+        return self.charAt(index)
+
+    @classmethod
+    def fromCharCode(cls, *codes):
+        return String(''.join(chr(c) for c in codes))
+
+    @classmethod
+    def fromCodePoint(cls, *codes):
+        return String(''.join(chr(c) for c in codes))
    
     def repeat(self, count: int):
         return String(self.data * count)
@@ -146,4 +215,3 @@ class String:
     
     def trim(self):
         return String(str(self).strip(WhiteSpace))
-

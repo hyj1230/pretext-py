@@ -5,7 +5,7 @@
 # browser-specific investigations, prefer throwaway probes and browser checkers
 # over mirroring the full implementation here.
 from .py_canvas import set_custom_canvas
-from .measurement import getSegmentBreakableFitAdvances
+from .measurement import getEngineProfile, getFontMeasurement, getSegmentFit, getSegmentMetrics, set_engine_profile
 from .layout import prepareWithSegments, prepare, layout, layoutWithLines, \
                     layoutNextLine, layoutNextLineRange, measureLineStats, \
                     materializeLineRange, measureNaturalWidth, walkLineRanges, \
@@ -16,16 +16,20 @@ from .rich_inline import prepareRichInline, layoutNextRichInlineLineRange, \
                          materializeRichInlineLineRange, measureRichInlineStats, \
                          walkRichInlineLineRanges
 from .analysis import isCJK
-from .intl_segmenter_py import String, isEmojiPresentation, isNd, Segmenter
+from .graphemes import findGraphemeEnds
+from .intl_segmenter_py import String, Segmenter
+from .line_text import getLineTextCache
+from . import unicode_properties
+import gc
 import re
+import weakref
 
 
 FONT = '16px Test Sans'
 LINE_HEIGHT = 19
+joinersTakeNoAdvance = False
 
 punctuationRe = re.compile(r'[.,!?;:%)\]\}\'\"”’»›…—-]')
-
-graphemeSegmenter = Segmenter(None, {'granularity': 'grapheme' })
 
 
 def parseFontSize(font):
@@ -59,21 +63,27 @@ def isWideCharacter(ch):
 
 
 def measureWidth(text, font):
+    text = str(text)
     fontSize = parseFontSize(font)
     width = 0
     previousWasDecimalDigit = False
 
     for ch in text:
+        if (ch == '\u200B' or ch in ('\u061C', '\u200E', '\u200F') or
+                ('\u202A' <= ch <= '\u202E') or ('\u2066' <= ch <= '\u2069')):
+            continue
+        if joinersTakeNoAdvance and ch in ('\u2060', '\uFEFF'):
+            continue
         if ch == ' ':
             width += fontSize * 0.33
             previousWasDecimalDigit = False
         elif ch == '\t':
             width += fontSize * 1.32
             previousWasDecimalDigit = False
-        elif isEmojiPresentation(ord(ch)) or ch == '\uFE0F':
+        elif unicode_properties.is_emoji_presentation(ord(ch)) or ch == '\uFE0F':
             width += fontSize
             previousWasDecimalDigit = False
-        elif isNd(ord(ch)):
+        elif unicode_properties.is_decimal_digit(ord(ch)):
             width += fontSize * (0.48 if previousWasDecimalDigit else 0.52)
             previousWasDecimalDigit = True
         elif isWideCharacter(ch):
@@ -96,7 +106,15 @@ def nextTabAdvance(lineWidth, spaceWidth, tabSize = 8):
 
 
 def getSegmentGraphemes(text):
-    return list(map(lambda s: s['segment'], graphemeSegmenter.segment(text)))
+    s = text if isinstance(text, String) else String(text)
+    ends = [0] * s.length
+    count = findGraphemeEnds(getEngineProfile()['graphemeTable'], s, 0, s.length, ends)
+    result = []
+    start = 0
+    for i in range(count):
+        result.append(str(s.slice(start, ends[i])))
+        start = ends[i]
+    return result
 
 
 def slicePreparedText(prepared, start, end):
@@ -137,7 +155,7 @@ def collectStreamedLines(prepared, width, start=None):
     cursor = start.copy()
 
     while True:
-        line = layoutNextLine(prepared, cursor, width)
+        line = layoutNextLine(prepared, width, cursor)
         if line is None:
             break
         lines.append(line)
@@ -157,7 +175,7 @@ def collectStreamedLinesWithWidths(prepared, widths, start=None):
         if widthIndex >= len(widths):
             raise RuntimeError('collectStreamedLinesWithWidths requires enough widths to finish the paragraph')
         width = widths[widthIndex]
-        line = layoutNextLine(prepared, cursor, width)
+        line = layoutNextLine(prepared, width, cursor)
         if line is None:
             break
         lines.append(line)
@@ -187,18 +205,6 @@ def terminalCursor(prepared):
     return {'segmentIndex': len(prepared['segments']), 'graphemeIndex': 0}
 
 
-def getNonSpaceSegmentLevels(prepared):
-    if 'segLevels' not in prepared or prepared['segLevels'] is None: return []
-
-    levels = []
-    for i in range(len(prepared['segments'])):
-        text = prepared['segments'][i]
-        if text.trim().length == 0: continue
-        levels.append({'level': prepared['segLevels'][i], 'text':text})
-
-    return levels
-
-
 class TestCanvasRenderingContext2D:
     def __init__(self):
         self.font = ''
@@ -223,38 +229,45 @@ class TestTool:
     def toBeCloseTo(self, other, per):
         return round(abs(self.x - other), per) == 0
 
-def test_use_custom_regex_segmenter():
+def test_use_custom_word_segmenter():
     # 使用 https://pypi.org/project/unicode-segment/ 
-    from unicode_segment import WordSegmenter, GraphemeSegmenter
-    def my_grapheme_split(text: str, locale: str, options: dict):
-        for _, s in GraphemeSegmenter().segment(text):
-            yield s
+    from unicode_segment import WordSegmenter
     def my_word_split(text: str, locale: str, options: dict):
         for _, s in WordSegmenter().segment(text):
             yield (s, None)  # yield s  也可以
-    Segmenter.custom_grapheme = my_grapheme_split
     Segmenter.custom_word = my_word_split
 
 def test_use_default_segmenter():
-    Segmenter.custom_grapheme = None
     Segmenter.custom_word = None
 
 def test_measurement_invariants():
     print('breakable fit cache distinguishes fit modes')
-    metrics = {'width': 80, 'containsCJK': False}
-    cache = {
-      'a': {'width': 10, 'containsCJK': False},
-      'b': {'width': 20, 'containsCJK': False},
-      'c': {'width': 30, 'containsCJK': False},
-      'ab': {'width': 35, 'containsCJK': False},
-      'bc': {'width': 60, 'containsCJK': False},
-      'abc': metrics,
+    widths = {
+      'a': 10,
+      'b': 20,
+      'c': 30,
+      'ab': 35,
+      'bc': 60,
+      'abc': 80,
     }
 
-    assert getSegmentBreakableFitAdvances('abc', metrics, cache, 0, 'sum-graphemes') == [10, 20, 30]
-    assert getSegmentBreakableFitAdvances('abc', metrics, cache, 0, 'pair-context') == [10, 25, 40]
-    assert getSegmentBreakableFitAdvances('abc', metrics, cache, 0, 'segment-prefixes') == [10, 25, 45]
-    assert getSegmentBreakableFitAdvances('abc', metrics, cache, 0, 'sum-graphemes') == [10, 20, 30]
+    class MappingCanvas:
+        def __init__(self):
+            self.font = ''
+
+        def measureText(self, text):
+            return {'width': widths.get(str(text), 0)}
+
+    set_custom_canvas(MappingCanvas)
+    try:
+        measurement = getFontMeasurement('16px Test Sans', None, False)
+        metrics = getSegmentMetrics('abc', measurement)
+        assert getSegmentFit('abc', metrics, measurement, 0, 'sum-graphemes')['advances'] == [10, 20, 30]
+        assert getSegmentFit('abc', metrics, measurement, 0, 'pair-context')['advances'] == [10, 25, 40]
+        assert getSegmentFit('abc', metrics, measurement, 0, 'segment-prefixes')['advances'] == [10, 25, 45]
+        assert getSegmentFit('abc', metrics, measurement, 0, 'sum-graphemes')['advances'] == [10, 20, 30]
+    finally:
+        set_custom_canvas(TestCanvasRenderingContext2D)
 
 
 def test_prepare_invariants():
@@ -488,7 +501,12 @@ def test_prepare_invariants():
     prepared = prepareWithSegments(text, FONT)
     width = measureWidth('https://alpha-bet', FONT) + 0.1
 
-    assert (prepared['segments'] == [text]), f'output: {prepared["segments"]}'
+    assert (prepared['segments'] == [
+      'https://alpha-',
+      'beta-',
+      'gamma-',
+      'delta.example.test/path',
+    ]), f'output: {prepared["segments"]}'
 
     batched = layoutWithLines(prepared, width, LINE_HEIGHT)
     assert (batched['lines'][0]['text']) == ('https://alpha-'), f"output: {batched['lines'][0]['text']}"
@@ -506,7 +524,6 @@ def test_prepare_invariants():
     prepared = prepareWithSegments(text, FONT, {'wordBreak': 'keep-all' })
 
     assert (prepared['segments'] == ['foo-', 'bar日本語'])
-    assert (prepared['breakablePreferredBreaks'] == [None, None])
 
 
     print('keeps no-space punctuation chains together as one breakable segment')
@@ -550,7 +567,7 @@ def test_prepare_invariants():
     assert (prepareWithSegments('foo?bar', FONT)['segments'] == ['foo?', 'bar'])
     assert (prepareWithSegments('foo—bar', FONT)['segments'] == ['foo', '—', 'bar'])
     assert (prepareWithSegments('foo…bar', FONT)['segments'] == ['foo…', 'bar'])
-    assert (prepareWithSegments('foo‼bar', FONT)['segments'] == ['foo', '‼', 'bar'])
+    assert (prepareWithSegments('foo‼bar', FONT)['segments'] == ['foo‼', 'bar'])
     assert (prepareWithSegments('foo🙂bar', FONT)['segments'] == ['foo', '🙂', 'bar'])
 
 
@@ -626,7 +643,7 @@ def test_prepare_invariants():
 
     print('keeps non-CJK glue-connected runs intact before CJK text')
     prepared = prepareWithSegments('foo\u00A0世界', FONT)
-    assert (prepared['segments'] == ['foo\u00A0', '世', '界'])
+    assert (prepared['segments'] == ['foo\u00A0世', '界'])
 
 
     print('keep-all keeps CJK-containing no-space runs cohesive with punctuation fallback boundaries')
@@ -639,11 +656,11 @@ def test_prepare_invariants():
 
 
     assert (prepareWithSegments('日本語foo-bar', FONT, { 'wordBreak': 'keep-all' })['segments'] == ['日本語foo-', 'bar'])
-    assert (prepareWithSegments('日本語foo—bar', FONT, { 'wordBreak': 'keep-all' })['segments'] == ['日本語foo—', 'bar'])
+    assert (prepareWithSegments('日本語foo—bar', FONT, { 'wordBreak': 'keep-all' })['segments'] == ['日本語foo', '—', 'bar'])
     assert (prepareWithSegments('foo-bar日本語', FONT, { 'wordBreak': 'keep-all' })['segments'] == ['foo-', 'bar日本語'])
     assert (prepareWithSegments('foo—bar日本語', FONT, { 'wordBreak': 'keep-all' })['segments'] == ['foo', '—', 'bar日本語'])
     assert (prepareWithSegments('foo?bar日本語', FONT, { 'wordBreak': 'keep-all' })['segments'] == ['foo?', 'bar日本語'])
-    assert (prepareWithSegments('foo\u00A0世界', FONT, { 'wordBreak': 'keep-all' })['segments'] == ['foo\u00A0', '世界'])
+    assert (prepareWithSegments('foo\u00A0世界', FONT, { 'wordBreak': 'keep-all' })['segments'] == ['foo\u00A0世界'])
 
 
     print('adjacent CJK text units stay breakable after visible text, not only after spaces')
@@ -657,7 +674,7 @@ def test_prepare_invariants():
     streamed = []
     cursor = {'segmentIndex': 0, 'graphemeIndex': 0 }
     while True:
-        line = layoutNextLine(prepared, cursor, width)
+        line = layoutNextLine(prepared, width, cursor)
         if line is None:
             break
         streamed.append(line['text'])
@@ -705,37 +722,6 @@ def test_prepare_invariants():
     setLocale(None)
     latin = prepare('hello world', FONT)
     assert (layout(latin, 200, LINE_HEIGHT) == {'lineCount': 1, 'height': LINE_HEIGHT })
-
-
-    print('pure LTR text skips rich bidi metadata')
-    assert (prepareWithSegments('hello world', FONT)['segLevels']) is None
-
-    print('rich bidi metadata uses the first strong character for paragraph direction')
-    ltrFirst = prepareWithSegments('one اثنان three', FONT)
-    assert (ltrFirst['segLevels']) is not None
-    assert len(ltrFirst['segLevels']) == len(ltrFirst['segments'])
-    assert (getNonSpaceSegmentLevels(ltrFirst) == [
-      {'text': 'one', 'level': 0 },
-      {'text': 'اثنان', 'level': 1 },
-      {'text': 'three', 'level': 0 },
-    ])
-
-    rtlFirst = prepareWithSegments('123 واحد three', FONT)
-    assert (rtlFirst['segLevels']) is not None
-    assert len(rtlFirst['segLevels']) == len(rtlFirst['segments'])
-    assert (getNonSpaceSegmentLevels(rtlFirst) == [
-      { 'text': '123', 'level': 2 },
-      { 'text': 'واحد', 'level': 1 },
-      { 'text': 'three', 'level': 2 },
-    ])
-
-    astralRtlFirst = prepareWithSegments('𞤀𞤁 abc', FONT)
-    assert (astralRtlFirst['segLevels']) is not None
-    assert len(astralRtlFirst['segLevels']) == len(astralRtlFirst['segments'])
-    assert (getNonSpaceSegmentLevels(astralRtlFirst) == [
-      { 'text': '𞤀𞤁', 'level': 1 },
-      { 'text': 'abc', 'level': 2 },
-    ])
 
 
 def test_rich_inline_invariants():
@@ -905,6 +891,38 @@ def test_rich_inline_invariants():
         'maxLineWidth': max(widths),
     }
 
+    print('rich inline options match the text walker for one item')
+    for options in [None, {'whiteSpace': 'pre-wrap'}, {'wordBreak': 'keep-all'}]:
+        for text in ['ab cd ef', 'a\u00AD b', '中文 测试', '  spaced  out  ']:
+            rich = prepareRichInline([{'text': text, 'font': FONT}], options)
+            plain = prepareWithSegments(text, FONT, options)
+            for width in [20, 40, 80, 200]:
+                rich_lines = []
+                walkRichInlineLineRanges(
+                    rich,
+                    width,
+                    lambda line: rich_lines.append(materializeRichInlineLineRange(rich, line)),
+                )
+                richTexts = [''.join(str(fragment['text']) for fragment in line['fragments']) for line in rich_lines]
+                plainTexts = [str(line['text']) for line in layoutWithLines(plain, width, LINE_HEIGHT)['lines']]
+                assert richTexts == plainTexts
+
+    print('rich inline reports collapsed gaps and source ranges')
+    prepared = prepareRichInline([
+        {'text': 'ab ', 'font': FONT},
+        {'text': 'cd', 'font': FONT},
+    ])
+    richRange = layoutNextRichInlineLineRange(prepared, 1000)
+    richLine = materializeRichInlineLineRange(prepared, richRange)
+    assert [str(fragment['text']) for fragment in richLine['fragments']] == ['ab', 'cd']
+    assert richLine['fragments'][0]['gapBefore'] == 0
+    assert richLine['fragments'][0]['gapItemIndex'] == -1
+    assert richLine['fragments'][1]['gapBefore'] == measureWidth(' ', FONT)
+    assert richLine['fragments'][1]['gapItemIndex'] == 0
+    assert (richLine['fragments'][0]['sourceStart'], richLine['fragments'][0]['sourceEnd']) == (0, 2)
+    assert (richLine['fragments'][1]['sourceStart'], richLine['fragments'][1]['sourceEnd']) == (0, 2)
+    assert TestTool(richRange['width']).toBeCloseTo(measureWidth('ab cd', FONT), 5)
+
 
 def test_layout_invariants():
     
@@ -1037,7 +1055,7 @@ def test_layout_invariants():
     assert TestTool(line['width']).toBeCloseTo(measureWidth(text, FONT) + spacing * gapCount, 5)
 
 
-    print('letterSpacing applies through RTL punctuation runs')
+    print('letterSpacing leaves an Arabic run unspaced but for its space, as Chrome does')
     spacing = 2
     text = 'مرحبا، عالم؟'
     line = layoutWithLines(
@@ -1045,9 +1063,7 @@ def test_layout_invariants():
       300,
       LINE_HEIGHT,
     )['lines'][0]
-    gapCount = len(getSegmentGraphemes(text))
-
-    assert TestTool(line['width']).toBeCloseTo(measureWidth(text, FONT) + spacing * gapCount, 5)
+    assert TestTool(line['width']).toBeCloseTo(measureWidth(text, FONT) + spacing, 5)
 
     print('letterSpacing applies across emoji graphemes')
     spacing = 2
@@ -1078,9 +1094,10 @@ def test_layout_invariants():
     text = 'A\tB'
     prepared = prepareWithSegments(text, FONT, { 'whiteSpace': 'pre-wrap', 'letterSpacing': spacing })
     line = layoutWithLines(prepared, 200, LINE_HEIGHT)['lines'][0]
-    aWidth = measureWidth('A', FONT)
-    tabAdvance = nextTabAdvance(aWidth + spacing, measureWidth(' ', FONT))
-    expected = aWidth + spacing + tabAdvance + spacing + measureWidth('B', FONT) + spacing
+    # Blink puts a tab stop every eight letter-spaced spaces and adds no
+    # spacing after a tab.
+    stop = 8 * (measureWidth(' ', FONT) + spacing)
+    expected = stop + measureWidth('B', FONT) + spacing
 
     assert (line['text']) == (text)
     assert TestTool(line['width']).toBeCloseTo(expected, 5)
@@ -1144,7 +1161,7 @@ def test_layout_invariants():
     actual = []
     cursor = { 'segmentIndex': 0, 'graphemeIndex': 0 }
     while True:
-        line = layoutNextLine(prepared, cursor, width)
+        line = layoutNextLine(prepared, width, cursor)
         if line is None: break
         actual.append(line)
         cursor = line['end']
@@ -1189,7 +1206,7 @@ def test_layout_invariants():
     width = measureWidth('x A', FONT) + 0.1
     batched = layoutWithLines(prepared, width, LINE_HEIGHT)
 
-    assert ([l['text'] for l in batched['lines']] == ['x A\u200B', 'B'])
+    assert ([l['text'] for l in batched['lines']] == ['x A\u200B ', 'B'])
     assert (collectStreamedLines(prepared, width) == batched['lines'])
     assert (layout(prepared, width, LINE_HEIGHT)['lineCount']) == (batched['lineCount'])
 
@@ -1205,7 +1222,7 @@ def test_layout_invariants():
         suffix = collectStreamedLines(prepared, width, expected['lines'][i]['start'])
         assert (suffix == expected['lines'][i:])
 
-    assert (layoutNextLine(prepared, terminalCursor(prepared), width)) is None
+    assert (layoutNextLine(prepared, width, terminalCursor(prepared))) is None
 
     setLocale(None)
     clearCache()
@@ -1223,30 +1240,21 @@ def test_layout_invariants():
     def check_prepared_consistency(prepared):
         """
         检查 breakable 数据自身的一致性：
-        - preferredBreaks 中的断点不能超过 fitAdvances 的长度
         同时输出疑似段落信息供人工核对。
         """
         kinds = prepared['kinds']
         widths = prepared['widths']
         bfa = prepared['breakableFitAdvances']
-        preferred = prepared['breakablePreferredBreaks']
         segments = prepared['segments']  # 字符串列表
 
-        for i, (kind, w, advances, pbreaks, seg_str) in enumerate(
-            zip(kinds, widths, bfa, preferred, segments)
+        assert len(kinds) == len(widths) == len(bfa) == len(segments)
+        for i, (kind, w, advances, seg_str) in enumerate(
+            zip(kinds, widths, bfa, segments)
         ):
             if advances is not None:
                 max_adv = len(advances)
-                if pbreaks is not None:
-                    for bp in pbreaks:
-                        if bp > max_adv:
-                            print(f'[DATA BUG] segment {i}: preferredBreak {bp} > len(fitAdvances) {max_adv}')
                 # 可选：打印 fitAdvances 长度和段落字符串，方便手动检查字素数
                 # print(f'  segment {i}: kind={kind!r}, seg_str={seg_str!r}, fitAdv len={max_adv}')
-            else:
-                # 非断行段，如果 preferredBreaks 非空也属异常
-                if pbreaks is not None and len(pbreaks) > 0:
-                    print(f'[DATA BUG] segment {i}: non‑null preferredBreaks but breakableFitAdvances is None')
 
     for text in cases:
         prepared = prepareWithSegments(text, FONT)
@@ -1271,11 +1279,10 @@ def test_layout_invariants():
                 # 可选：单独打印所有断行段的信息
                 print('Details of breakable segments:')
                 bfa = prepared['breakableFitAdvances']
-                preferred = prepared['breakablePreferredBreaks']
                 segments = prepared['segments']
-                for i, (adv, pbr, seg_str) in enumerate(zip(bfa, preferred, segments)):
+                for i, (adv, seg_str) in enumerate(zip(bfa, segments)):
                     if adv is not None:
-                        print(f'  seg {i}: seg_str={seg_str!r}, fitAdvances len={len(adv)}, preferredBreaks={pbr}')
+                        print(f'  seg {i}: seg_str={seg_str!r}, fitAdvances len={len(adv)}')
                 raise  # 重新抛出以保留原始堆栈，或改为 break 继续下一个用例
 
     print('soft-hyphen round-trip uses source slices instead of rendered line text')
@@ -1322,7 +1329,7 @@ def test_layout_invariants():
 
     assert (lines[-1]['end'] == terminalCursor(prepared))
     assert (reconstructFromLineBoundaries(prepared, lines)) == (expected)
-    assert (layoutNextLine(prepared, terminalCursor(prepared), widths[-1])) is None
+    assert (layoutNextLine(prepared, widths[-1], terminalCursor(prepared))) is None
 
 
     print('layoutNextLine variable-width streaming stays contiguous in pre-wrap mode')
@@ -1342,7 +1349,7 @@ def test_layout_invariants():
 
     assert (lines[-1]['end'] == terminalCursor(prepared))
     assert (reconstructFromLineBoundaries(prepared, lines)) == (expected)
-    assert (layoutNextLine(prepared, terminalCursor(prepared), widths[-1])) is None
+    assert (layoutNextLine(prepared, widths[-1], terminalCursor(prepared))) is None
 
 
     print('pre-wrap mode keeps hanging spaces visible at line end')
@@ -1427,7 +1434,7 @@ def test_layout_invariants():
     actual = []
     cursor = { 'segmentIndex': 0, 'graphemeIndex': 0 }
     while True:
-        line = layoutNextLine(prepared, cursor, width)
+        line = layoutNextLine(prepared, width, cursor)
         if line is None: break
         actual.append(line)
         cursor = line['end']
@@ -1478,7 +1485,7 @@ def test_layout_invariants():
     assert (batched['lines'][0]['text']) == ('foo ')
     assert str(batched['lines'][1]['text']).startswith('ab')
 
-    streamed = layoutNextLine(prepared, { 'segmentIndex': 0, 'graphemeIndex': 0 }, width)
+    streamed = layoutNextLine(prepared, width, { 'segmentIndex': 0, 'graphemeIndex': 0 })
     assert (streamed['text']) == ('foo ')
     assert (layout(prepared, width, LINE_HEIGHT)['lineCount']) == (batched['lineCount'])
 
@@ -1554,7 +1561,7 @@ def test_layout_invariants():
     prepared = prepareWithSegments('foo trans\u00ADatlantic said "hello" to 世界 and waved.', FONT)
     width = prepared['widths'][0] + prepared['widths'][1] + prepared['widths'][2] + prepared['breakableFitAdvances'][4][0] + prepared['discretionaryHyphenWidth'] + 0.1
     expected = layoutWithLines(prepared, width, LINE_HEIGHT)['lines'][0]
-    _range = layoutNextLineRange(prepared, { 'segmentIndex': 0, 'graphemeIndex': 0 }, width)
+    _range = layoutNextLineRange(prepared, width, { 'segmentIndex': 0, 'graphemeIndex': 0 })
 
     assert (_range) is not None
     assert (materializeLineRange(prepared, _range) == expected)
@@ -1594,7 +1601,7 @@ def test_layout_invariants():
         streamedWidths = []
     
         while True:
-            line = layoutNextLineRange(prepared, cursor, width)
+            line = layoutNextLineRange(prepared, width, cursor)
             geometryCursor = cursor.copy()
             geometryWidth = stepPreparedLineGeometry(prepared, geometryCursor, width)
             assert geometryWidth == (line['width'] if line is not None else None)
@@ -1627,3 +1634,156 @@ def test_layout_invariants():
             counted = countPreparedLines(prepared, width)
             walked = walkPreparedLinesRaw(prepared, width)
             assert (counted) == (walked)
+
+
+def test_line_text_cache_lifecycle():
+    print('line text cache is released with its prepared text and invalidated by clearCache')
+    # Regression: this cache used to live in a global id(prepared) mapping,
+    # which both leaked entries and let a recycled id reuse stale graphemes.
+    prepared = prepareWithSegments('line cache ' + 'X' * 20, FONT)
+    cache = getLineTextCache(prepared)
+    cacheRef = weakref.ref(cache)
+    del cache
+    del prepared
+    gc.collect()
+    assert cacheRef() is None
+
+    prepared = prepareWithSegments('second line cache case', FONT)
+    firstCache = getLineTextCache(prepared)
+    clearCache()
+    secondCache = getLineTextCache(prepared)
+    assert secondCache is not firstCache
+
+
+def test_custom_canvas_lifecycle():
+    print('custom canvas reset, instance support, and live switching')
+    from .py_canvas import Context as DefaultCanvasContext, get_context
+    from .measurement import getMeasureContext
+
+    class BaseCanvas:
+        def __init__(self):
+            self.font = ''
+
+        def measureText(self, text):
+            return {'width': len(text) * 10}
+
+    class DoubledCanvas(BaseCanvas):
+        def measureText(self, text):
+            return {'width': len(text) * 20}
+
+    try:
+        set_custom_canvas(BaseCanvas)
+        assert prepare('abcd', '16px Test Sans')['widths'] == [40]
+
+        set_custom_canvas(DoubledCanvas())
+        assert prepare('abcd', '16px Test Sans')['widths'] == [80]
+        preparedBeforeSwitch = prepare('abcd', '16px Test Sans')
+
+        set_custom_canvas(BaseCanvas())
+        assert prepare('abcd', '16px Test Sans')['widths'] == [40]
+        assert preparedBeforeSwitch['widths'] == [80]
+
+        set_custom_canvas(lambda: DoubledCanvas())
+        assert prepare('abcd', '16px Test Sans')['widths'] == [80]
+
+        set_custom_canvas(None)
+        assert get_context() is DefaultCanvasContext
+        assert isinstance(getMeasureContext(), DefaultCanvasContext)
+    finally:
+        set_custom_canvas(TestCanvasRenderingContext2D)
+
+
+def test_font_backend_caches():
+    print('font parsing and font registry caches are bounded')
+    from . import py_canvas
+    from .font_parsing import get_parsed_font
+
+    parsed = get_parsed_font('italic 700 16px "Inter", sans-serif')
+    assert get_parsed_font('italic 700 16px "Inter", sans-serif') is parsed
+    assert parsed.families == ['Inter', 'sans-serif']
+    assert parsed.is_bold and parsed.is_oblique and parsed.size_px == 16
+    assert get_parsed_font.cache_info().maxsize == 256
+
+    class FakeFont:
+        def __init__(self, path):
+            self.path = path
+            self.style = 0
+            self.kerning = True
+            self.origin = True
+            self.pad = True
+
+    class FakeFreetype:
+        def Font(self, path):
+            return FakeFont(path)
+
+    class FakePygame:
+        freetype = FakeFreetype()
+
+    def fake_pygame_init():
+        return 0, 1, 2, FakePygame
+
+    original_init = py_canvas.pygame_init
+    try:
+        py_canvas.pygame_init = fake_pygame_init
+        registry = py_canvas.FontRegistry(max_cached_fonts=2)
+        fallback = registry.get_font('missing', False, False)[0]
+        boldFallback = registry.get_font('missing', True, False)[0]
+        assert registry.get_font('also-missing', True, False)[0] is boldFallback
+        registry.get_font('missing', False, True)
+        assert len(registry._fonts) == 2
+        assert registry.get_font('missing', False, False)[0] is not fallback
+        registry.register('demo', 'demo.ttf')
+        assert len(registry._fonts) == 0
+    finally:
+        py_canvas.pygame_init = original_init
+
+
+def test_engine_profile_contracts():
+    print('engine profiles select the scan and grapheme rules')
+    try:
+        set_engine_profile('blink', platform='MacIntel')
+        blink = getEngineProfile()
+        assert blink['lineBreakScan'] == 'blink'
+        assert blink['graphemeTable'] == 'chromium/char'
+        assert blink['cutWordFit'] == 'reshaped-lines'
+        assert blink['namesGenericFamiliesByLanguage'] is False
+
+        set_engine_profile('webkit', platform='Linux')
+        webkit = getEngineProfile()
+        assert webkit['lineBreakScan'] == 'webkit'
+        assert webkit['graphemeTable'] == 'apple/char'
+        assert webkit['namesGenericFamiliesByLanguage'] is False
+        set_engine_profile('webkit', platform=None)
+        assert getEngineProfile()['namesGenericFamiliesByLanguage'] is True
+
+        set_engine_profile('gecko')
+        gecko = getEngineProfile()
+        assert gecko['lineBreakScan'] == 'gecko'
+        assert gecko['graphemeTable'] == 'gecko/char'
+        assert gecko['hangTabs'] is False
+
+        try:
+            set_engine_profile('safari')
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('unknown engine should be rejected')
+
+        set_engine_profile('gecko')
+        clearCache()
+        geckoText = prepareWithSegments('中文\n中文', FONT)
+        assert ''.join(map(str, geckoText['segments'])) == '中文中文'
+
+        set_engine_profile('webkit')
+        clearCache()
+        zwsp = prepareWithSegments('\u200B\u0301ab', FONT)
+        assert [str(s) for s in zwsp['segments']] == ['\u200B', '\u0301', 'ab']
+        assert zwsp['kinds'] == ['zero-width-glue', 'text', 'text']
+
+        set_engine_profile('blink')
+        clearCache()
+        blinkText = prepareWithSegments('中文\n中文', FONT)
+        assert ''.join(map(str, blinkText['segments'])) == '中文 中文'
+    finally:
+        set_engine_profile(None, None)
+        clearCache()

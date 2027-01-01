@@ -1,55 +1,23 @@
-import re
+from collections import OrderedDict
+
+from .font_parsing import ParsedFont, get_parsed_font
+
+
+_PYGAME_RUNTIME = None
+
 
 def pygame_init():
-    import pygame.freetype
-    from pygame.freetype import STYLE_NORMAL, STYLE_STRONG, STYLE_OBLIQUE
-    pygame.freetype.init()
-    return STYLE_NORMAL, STYLE_STRONG, STYLE_OBLIQUE, pygame
+    global _PYGAME_RUNTIME
+    if _PYGAME_RUNTIME is None:
+        import pygame.freetype
+        from pygame.freetype import STYLE_NORMAL, STYLE_STRONG, STYLE_OBLIQUE
+        pygame.freetype.init()
+        _PYGAME_RUNTIME = (STYLE_NORMAL, STYLE_STRONG, STYLE_OBLIQUE, pygame)
+    return _PYGAME_RUNTIME
 
 
 USE_CUSTOM_CANVES = False
 CUSTOM_CANVES = None
-
-
-# ------------------- 1. 字体信息解析 -------------------
-class ParsedFont:
-    """从 CSS font 简写字符串解析出的样式信息"""
-    def __init__(self, font_str: str):
-        self.font_str = font_str.strip()
-        pattern = r'''(?ix)
-            ^\s*
-            (normal|italic|oblique)?\s*               # style
-            (normal|bold|bolder|lighter|[1-9]00?)?\s* # weight
-            (\d+(?:\.\d+)?)(px|pt)?\s*                # size
-            (?:\/\s*\S+\s*)?                          # line-height (忽略)
-            (.+)                                      # family
-            \s*$
-        '''
-        m = re.match(pattern, self.font_str)
-        if not m:
-            raise ValueError(f"无法解析 font 字符串: {self.font_str!r}")
-
-        self.style = (m.group(1) or "normal").lower()     # normal, italic, oblique
-        self.weight_str = (m.group(2) or "normal").lower()
-        self.size_px = float(m.group(3))                  # 点数（1px ≈ 1pt）
-        # 字体族列表（逗号分隔）
-        self.families = [f.strip().strip("'\"") for f in m.group(5).split(",") if f.strip()]
-
-        # 转换 weight 为数值
-        weight_map = {
-            "normal": 400, "bold": 700,
-            "bolder": 700, "lighter": 300,
-        }
-        self.weight = weight_map.get(self.weight_str,
-                                     int(self.weight_str) if self.weight_str.isdigit() else 400)
-
-    @property
-    def is_bold(self) -> bool:
-        return self.weight >= 700
-
-    @property
-    def is_oblique(self) -> bool:
-        return self.style in ("italic", "oblique")
 
 
 # ------------------- 2. 字体注册与回退 -------------------
@@ -57,11 +25,12 @@ class FontRegistry:
     """
     管理 family → 字体文件的映射，支持粗体/斜体的文件回退和合成。
     """
-    def __init__(self):
+    def __init__(self, max_cached_fonts=64):
         # 存储已注册的字体文件路径
         self._paths = {}
-        # 缓存已加载的 Font 对象
-        self._fonts = {}
+        # 缓存已加载的 Font 对象；最近的访问移到末尾，超出上限时淘汰最旧的。
+        self._fonts = OrderedDict()
+        self.max_cached_fonts = max_cached_fonts
 
     def register(self, family: str,
                  regular: str,
@@ -74,6 +43,11 @@ class FontRegistry:
         if bold:   self._paths[(family, True, False)] = bold
         if italic: self._paths[(family, False, True)] = italic
         if bold_italic: self._paths[(family, True, True)] = bold_italic
+        # Registered paths changed, so cached Font objects may now be stale.
+        self._fonts.clear()
+
+    def clear(self):
+        self._fonts.clear()
 
     def get_font(self, family: str, bold: bool, oblique: bool):
         """
@@ -90,6 +64,8 @@ class FontRegistry:
             (family, False, False),
         ]
         path = None
+        native_bold = False
+        native_oblique = False
         for key in candidates:
             if key is None:
                 continue
@@ -100,16 +76,17 @@ class FontRegistry:
                 native_oblique = key[2]
                 break
 
-        if path:
-            cache_key = (family, bold, oblique)
-            if cache_key not in self._fonts:
-                self._fonts[cache_key] = pygame.freetype.Font(path)
-            font = self._fonts[cache_key]
-        else:
+        # Missing families all share the fallback font for a given style.
+        cache_key = (family, bold, oblique) if path else (None, bold, oblique)
+        font = self._fonts.get(cache_key)
+        if font is None:
             # 完全无注册时，使用 pygame 默认字体（不支持原生粗斜体）
-            font = pygame.freetype.Font(None)
-            native_bold = False
-            native_oblique = False
+            font = pygame.freetype.Font(path) if path else pygame.freetype.Font(None)
+            self._fonts[cache_key] = font
+            if self.max_cached_fonts is not None and len(self._fonts) > self.max_cached_fonts:
+                self._fonts.popitem(last=False)
+        else:
+            self._fonts.move_to_end(cache_key)
 
         # 计算需要额外合成的样式
         extra_style = STYLE_NORMAL
@@ -130,7 +107,7 @@ class Context:
         self.registry = registry or FontRegistry()
         
         self._font = '10px sans-serif'
-        self.font_parse = ParsedFont(self._font)
+        self.font_parse = get_parsed_font(self._font)
     
     @property
     def font(self):
@@ -139,7 +116,7 @@ class Context:
     @font.setter
     def font(self, value):
         self._font = value
-        self.font_parse = ParsedFont(self._font)
+        self.font_parse = get_parsed_font(self._font)
     
     def get_font(self):
         font, extra_style = self.registry.get_font(
@@ -174,7 +151,22 @@ def get_context():
     return Context
 
 
-def set_custom_canvas(custom_canvas):
+def set_custom_canvas(custom_canvas=None):
     global CUSTOM_CANVES, USE_CUSTOM_CANVES  # pylint:disable=W0603
-    CUSTOM_CANVES = custom_canvas
-    USE_CUSTOM_CANVES = True
+    if custom_canvas is None:
+        CUSTOM_CANVES = None
+        USE_CUSTOM_CANVES = False
+    else:
+        if not (
+          isinstance(custom_canvas, type) or \
+          callable(custom_canvas) or \
+          hasattr(custom_canvas, 'measureText')
+        ):
+            raise TypeError('自定义 canvas 必须是类、可调用工厂，或实现了 measureText 的对象')
+        CUSTOM_CANVES = custom_canvas
+        USE_CUSTOM_CANVES = True
+
+    # A new backend can have different metrics. Drop the memoized context and
+    # widths measured through the previous backend so later prepares use it.
+    from . import measurement
+    measurement.resetMeasurementBackend()

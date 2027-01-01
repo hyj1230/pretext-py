@@ -1,90 +1,95 @@
-from .intl_segmenter_py import Segmenter, String
+from .analysis import HARD_BREAK, KIND_BITS, SOFT_HYPHEN, ZERO_WIDTH_BREAK, ZERO_WIDTH_GLUE
+from .graphemes import findGraphemeEnds
+from .line_break import isDiscretionaryLineEnd
+from .measurement import getEngineProfile
+from .intl_segmenter_py import String
 
 
-sharedGraphemeSegmenter: Segmenter = None
-sharedLineTextCaches = {}
-
-def getSharedGraphemeSegmenter() -> Segmenter:
-    global sharedGraphemeSegmenter  # pylint:disable=W0603
-    if sharedGraphemeSegmenter is None:
-        sharedGraphemeSegmenter = Segmenter(None, {'granularity': 'grapheme'})
-  
-    return sharedGraphemeSegmenter
+lineTextCacheGeneration = 0
 
 
-def getSegmentGraphemes(segmentIndex: int, segments, cache: dict):
-    graphemes = cache.get(segmentIndex, None)
-    if graphemes is not None: return graphemes
-
-    graphemes = []
-    graphemeSegmenter = getSharedGraphemeSegmenter()
-    for gs in graphemeSegmenter.segment(segments[segmentIndex]):
-        graphemes.append(gs['segment'])
-    cache[segmentIndex] = graphemes
-    return graphemes
+class _LineTextCache(dict):
+    pass
 
 
-def lineHasDiscretionaryHyphen(kinds, startSegmentIndex: int, endSegmentIndex: int) -> bool:
-  return (
-    endSegmentIndex > startSegmentIndex and \
-    kinds[endSegmentIndex - 1] == 'soft-hyphen'
-  )
+def getLineTextCache(prepared):
+    # The cache belongs to the prepared object, like upstream's WeakMap.
+    cache = getattr(prepared, '_lineTextCache', None)
+    cacheGeneration = getattr(prepared, '_lineTextCacheGeneration', None)
+    if cache is None and isinstance(prepared, dict):
+        # Fallback for copies of prepared data that lost the dict subclass.
+        cache = prepared.get('_lineTextCache')
+        cacheGeneration = prepared.get('_lineTextCacheGeneration')
 
+    if cache is not None and cacheGeneration == lineTextCacheGeneration:
+        return cache
 
-def appendSegmentGraphemeRange(text: String, graphemes, startGraphemeIndex: int, endGraphemeIndex: int) -> String:
-    for i in range(startGraphemeIndex, endGraphemeIndex):
-        text = text + graphemes[i]
-    return text
-
-
-def getLineTextCache(prepared: dict):
-    cache = sharedLineTextCaches.get(id(prepared), None)
-    if cache is not None: return cache
-
-    cache = {}
-    sharedLineTextCaches[id(prepared)] = cache
+    cache = _LineTextCache()
+    try:
+        prepared._lineTextCache = cache
+        prepared._lineTextCacheGeneration = lineTextCacheGeneration
+    except (AttributeError, TypeError):
+        prepared['_lineTextCache'] = cache
+        prepared['_lineTextCacheGeneration'] = lineTextCacheGeneration
     return cache
 
 
-def buildLineTextFromRange(
-  prepared: dict,
-  cache: dict,
-  startSegmentIndex: int,
-  startGraphemeIndex: int,
-  endSegmentIndex: int,
-  endGraphemeIndex: int,
-) -> String:
-    text = String('')
-    endsWithDiscretionaryHyphen = lineHasDiscretionaryHyphen(
-      prepared['kinds'],
-      startSegmentIndex,
-      endSegmentIndex,
-    )
+def clearLineTextCaches():
+    global lineTextCacheGeneration
+    lineTextCacheGeneration += 1
 
-    for i in range(startSegmentIndex, endSegmentIndex):
-        if prepared['kinds'][i] == 'soft-hyphen' or prepared['kinds'][i] == 'hard-break': continue
+
+def getGraphemeEnds(prepared, segmentIndex):
+    cache = getLineTextCache(prepared)
+    ends = cache.get(segmentIndex)
+    if ends is None:
+        segment = prepared['segments'][segmentIndex]
+        ends = [0] * segment.length
+        findGraphemeEnds(getEngineProfile()['graphemeTable'], segment, 0, segment.length, ends)
+        cache[segmentIndex] = ends
+    return ends
+
+
+def getGraphemeStart(prepared, segmentIndex, graphemeIndex):
+    return 0 if graphemeIndex == 0 else getGraphemeEnds(prepared, segmentIndex)[graphemeIndex - 1]
+
+
+def buildRangeText(prepared, startSegmentIndex, startGraphemeIndex, endSegmentIndex, endGraphemeIndex):
+    segmentFlags = prepared['segmentFlags']
+    segmentCount = len(prepared['segments'])
+    segmentEnd = endSegmentIndex if endSegmentIndex < segmentCount else segmentCount
+    text = String('')
+    for i in range(startSegmentIndex, segmentEnd):
+        kind = segmentFlags[i] & KIND_BITS
+        if (
+            kind == SOFT_HYPHEN or kind == HARD_BREAK or
+            ((kind == ZERO_WIDTH_GLUE or kind == ZERO_WIDTH_BREAK) and
+             prepared['segments'][i].charCodeAt(0) == 0x00AD)
+        ):
+            continue
         if i == startSegmentIndex and startGraphemeIndex > 0:
-            graphemes = getSegmentGraphemes(i, prepared['segments'], cache)
-            text = appendSegmentGraphemeRange(text, graphemes, startGraphemeIndex, len(graphemes))
+            text = text + prepared['segments'][i].slice(getGraphemeStart(prepared, i, startGraphemeIndex))
         else:
             text = text + prepared['segments'][i]
 
-    if endGraphemeIndex > 0:
-        if endsWithDiscretionaryHyphen: text += String('-')
-        graphemes = getSegmentGraphemes(endSegmentIndex, prepared['segments'], cache)
-        text = appendSegmentGraphemeRange(
-          text,
-          graphemes,
-          startGraphemeIndex if startSegmentIndex == endSegmentIndex else 0,
-          endGraphemeIndex,
+    if endGraphemeIndex > 0 and endSegmentIndex < segmentCount:
+        text = text + prepared['segments'][endSegmentIndex].slice(
+            getGraphemeStart(
+                prepared,
+                endSegmentIndex,
+                startGraphemeIndex if startSegmentIndex == endSegmentIndex else 0,
+            ),
+            getGraphemeStart(prepared, endSegmentIndex, endGraphemeIndex),
         )
-    elif endsWithDiscretionaryHyphen:
-        text += '-'
 
     return text
 
 
-def clearLineTextCaches():
-    global sharedGraphemeSegmenter, sharedLineTextCaches  # pylint:disable=W0603
-    sharedGraphemeSegmenter = None
-    sharedLineTextCaches = {}
+def buildLineTextFromRange(prepared, startSegmentIndex, startGraphemeIndex, endSegmentIndex, endGraphemeIndex):
+    text = buildRangeText(prepared, startSegmentIndex, startGraphemeIndex, endSegmentIndex, endGraphemeIndex)
+    return text + '-' if isDiscretionaryLineEnd(
+        prepared['segmentFlags'],
+        len(prepared['widths']),
+        endSegmentIndex,
+        endGraphemeIndex,
+    ) else text

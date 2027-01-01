@@ -366,7 +366,7 @@ def layoutColumn(prepared, startCursor, regionX, regionY, regionW, regionH, line
         slots.sort(key=lambda s: s['left'])
         for slot in slots:
             slotWidth = slot['right'] - slot['left']
-            line = layoutNextLine(prepared, cursor, slotWidth)
+            line = layoutNextLine(prepared, slotWidth, cursor)
             if line is None:
                 textExhausted = True
                 break
