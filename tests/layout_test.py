@@ -4,22 +4,22 @@
 # prepare/layout exports with a deterministic fake canvas backend. For narrow
 # browser-specific investigations, prefer throwaway probes and browser checkers
 # over mirroring the full implementation here.
-from .py_canvas import set_custom_canvas
-from .measurement import getEngineProfile, getFontMeasurement, getSegmentFit, getSegmentMetrics, set_engine_profile
-from .layout import prepareWithSegments, prepare, layout, layoutWithLines, \
+from pretext_py.py_canvas import set_custom_canvas
+from pretext_py.measurement import getEngineProfile, getFontMeasurement, getSegmentFit, getSegmentMetrics, set_engine_profile
+from pretext_py.layout import prepareWithSegments, prepare, layout, layoutWithLines, \
                     layoutNextLine, layoutNextLineRange, measureLineStats, \
                     materializeLineRange, measureNaturalWidth, walkLineRanges, \
                     clearCache, setLocale
-from .line_break import countPreparedLines, measurePreparedLineGeometry, \
+from pretext_py.line_break import countPreparedLines, measurePreparedLineGeometry, \
                         walkPreparedLinesRaw, stepPreparedLineGeometry
-from .rich_inline import prepareRichInline, layoutNextRichInlineLineRange, \
+from pretext_py.rich_inline import prepareRichInline, layoutNextRichInlineLineRange, \
                          materializeRichInlineLineRange, measureRichInlineStats, \
                          walkRichInlineLineRanges
-from .analysis import isCJK
-from .graphemes import findGraphemeEnds
-from .intl_segmenter_py import String, Segmenter
-from .line_text import getLineTextCache
-from . import unicode_properties
+from pretext_py.analysis import isCJK
+from pretext_py.graphemes import findGraphemeEnds
+from pretext_py.intl_segmenter_py import String, Segmenter
+from pretext_py.line_text import getLineTextCache
+from pretext_py import unicode_properties
 import gc
 import re
 import weakref
@@ -1657,8 +1657,8 @@ def test_line_text_cache_lifecycle():
 
 def test_custom_canvas_lifecycle():
     print('custom canvas reset, instance support, and live switching')
-    from .py_canvas import Context as DefaultCanvasContext, get_context
-    from .measurement import getMeasureContext
+    from pretext_py.py_canvas import Context as DefaultCanvasContext, get_context
+    from pretext_py.measurement import getMeasureContext
 
     class BaseCanvas:
         def __init__(self):
@@ -1695,8 +1695,8 @@ def test_custom_canvas_lifecycle():
 
 def test_font_backend_caches():
     print('font parsing and font registry caches are bounded')
-    from . import py_canvas
-    from .font_parsing import get_parsed_font
+    from pretext_py import py_canvas
+    from pretext_py.font_parsing import get_parsed_font
 
     parsed = get_parsed_font('italic 700 16px "Inter", sans-serif')
     assert get_parsed_font('italic 700 16px "Inter", sans-serif') is parsed

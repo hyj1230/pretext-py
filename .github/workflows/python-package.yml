@@ -37,5 +37,5 @@ jobs:
         flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
     - name: Test with assert
       run: |
-        python test_adapt.py
-        python test.py
+        python tests/test_adapt.py
+        python tests/test.py

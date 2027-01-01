@@ -1,7 +1,14 @@
-from pretext_py import layout_test
-from pretext_py.test_intl_segmenter import unicode
-from pretext_py.test_intl_segmenter import grapheme
-from pretext_py.test_intl_segmenter import word
+import os
+import sys
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from tests import layout_test
+from tests.test_intl_segmenter import grapheme
+from tests.test_intl_segmenter import unicode
+from tests.test_intl_segmenter import word
 
 layout_test.test_measurement_invariants()
 layout_test.test_use_default_segmenter()

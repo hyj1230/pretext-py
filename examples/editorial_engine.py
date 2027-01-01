@@ -1,15 +1,29 @@
 import math
+import os
 import sys
 import pygame
 import numpy as np
 from PIL import Image, ImageFilter
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+_EXAMPLES_DIR = os.path.dirname(os.path.abspath(__file__))
+if _EXAMPLES_DIR not in sys.path:
+    sys.path.insert(0, _EXAMPLES_DIR)
+
 from pretext_py import layout, prepareWithSegments, layoutWithLines, layoutNextLine, walkLineRanges, set_custom_canvas
 from pretext_py.measurement import getMeasureContext
 from custom_canvas_pg_font import Context
 
 set_custom_canvas(Context)
 ctx = getMeasureContext()
-ctx.registry.register('serif', 'Domitian-Roman.otf', bold='Domitian-Bold.otf', italic='Domitian-Italic.otf')
+ctx.registry.register(
+    'serif',
+    os.path.join(_REPO_ROOT, 'Domitian-Roman.otf'),
+    bold=os.path.join(_REPO_ROOT, 'Domitian-Bold.otf'),
+    italic=os.path.join(_REPO_ROOT, 'Domitian-Italic.otf'),
+)
 BODY_FONT = '18px serif'
 BODY_LINE_HEIGHT = 30
 HEADLINE_FONT_FAMILY = 'serif'

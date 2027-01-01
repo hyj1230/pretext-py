@@ -1,9 +1,15 @@
+import os
 import pygame
 import math
 import random
 import sys
 import numpy as np
 from functools import lru_cache
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 from pretext_py.layout import prepareWithSegments, layoutWithLines
 from pretext_py.measurement import getMeasureContext
 from pretext_py.intl_segmenter_py import String
@@ -58,10 +64,10 @@ clock = pygame.time.Clock()
 
 ctx = getMeasureContext()
 registry = ctx.registry
-registry.register('monospace', './CHSansSC.ttf')
+registry.register('monospace', os.path.join(_REPO_ROOT, 'CHSansSC.ttf'))
 
-InterFont = pygame.font.Font('./Inter.ttf', 14)
-HintFont = pygame.font.Font('./Inter.ttf', 12)
+InterFont = pygame.font.Font(os.path.join(_REPO_ROOT, 'Inter.ttf'), 14)
+HintFont = pygame.font.Font(os.path.join(_REPO_ROOT, 'Inter.ttf'), 12)
 
 # ---------- 鼠标状态 ----------
 mouse_x, mouse_y = W//2, H//2

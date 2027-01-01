@@ -1,6 +1,7 @@
 ![](/screenshot_computer.jpg)
 ![](/demo_editorial_engine.png)  
 ![](/demo_dragon.jpg)
+![](/demo_rich_note.png)
 
 # Pretext-py
 
@@ -27,7 +28,7 @@ pip install -e ".[demo]"      # demo dependencies
 pip install -e ".[test]"      # optional custom-segmenter tests
 ```
 
-The core library has no required third-party dependencies. Requires Python 3.8 or newer. The optional `unicode-segment` test dependency used by the custom-segmenter tests requires Python 3.12 or newer; on older Pythons `test.py` skips that part. The installed package contains the library only; the demos and their fonts stay in the repository.
+The core library has no required third-party dependencies. Requires Python 3.8 or newer. The optional `unicode-segment` test dependency used by the custom-segmenter tests requires Python 3.12 or newer; on older Pythons `tests/test.py` skips that part. The installed package contains the library only; the demos (in `examples/`), tests (in `tests/`) and their fonts stay in the repository.
 
 ### Compatibility
 
@@ -64,24 +65,25 @@ set_engine_profile('gecko')
 The self-contained suite uses a deterministic fake canvas and needs no optional dependencies. It covers prepare/layout/rich-inline invariants, engine-profile selection, line-text caching and custom-canvas behavior:
 
 ```sh
-python test_adapt.py
+python tests/test_adapt.py
 ```
 
-`python test.py` additionally exercises the optional custom `Intl.Segmenter` **word**-segmentation hook and requires the `unicode-segment` package:
+`python tests/test.py` additionally exercises the optional custom `Intl.Segmenter` **word**-segmentation hook and requires the `unicode-segment` package:
 
 ```sh
 pip install -e ".[test]"
-python test.py
+python tests/test.py
 ```
 
-If `unicode-segment` is missing, `test.py` skips only that part. Both scripts currently pass.
+If `unicode-segment` is missing, `tests/test.py` skips only that part. Both scripts currently pass.
 
 ### Demos
 
-Two examples have been ported so far:
+Three examples have been ported so far:
 
-1. **[dragon_fast.py](./dragon_fast.py)** – Due to font constraints and Pygame limitations, some scripts (e.g., Arabic, emoji) may not render perfectly.  
-2. **[editorial_engine.py](./editorial_engine.py)** – Renders beautifully with impressive visual quality, showcasing the full potential of the layout engine.
+1. **[dragon_fast.py](./examples/dragon_fast.py)** – Due to font constraints and Pygame limitations, some scripts (e.g., Arabic, emoji) may not render perfectly.
+2. **[editorial_engine.py](./examples/editorial_engine.py)** – Renders beautifully with impressive visual quality, showcasing the full potential of the layout engine.
+3. **[rich_note.py](./examples/rich_note.py)** – A port of the upstream [rich-note demo](https://github.com/chenglou/pretext/blob/main/pages/demos/rich-note.html): text runs, links, code spans, atomic chips, a custom emoji and an image in one rich-inline paragraph. Code spans use the bundled DejaVu Sans Mono font. Drag the width slider to reflow it, use the mouse wheel to scroll, and press Esc to quit. The page uses local fonts, so glyph rendering may differ from the browser.
 
 ### License
 
@@ -106,7 +108,7 @@ pip install -e ".[demo]"      # 演示依赖
 pip install -e ".[test]"      # 可选的 custom segmenter 测试依赖
 ```
 
-核心库没有强制的第三方依赖。需要 Python 3.8 或更高版本。自定义 segmenter 测试使用的可选依赖 `unicode-segment` 需要 Python 3.12 或更高版本；在更老的 Python 上，`test.py` 会跳过这一部分。安装包只包含库代码，演示脚本与字体保留在仓库中。
+核心库没有强制的第三方依赖。需要 Python 3.8 或更高版本。自定义 segmenter 测试使用的可选依赖 `unicode-segment` 需要 Python 3.12 或更高版本；在更老的 Python 上，`tests/test.py` 会跳过这一部分。安装包只包含库代码，演示脚本（`examples/`）、测试（`tests/`）与字体保留在仓库中。
 
 ### 兼容性
 
@@ -143,24 +145,25 @@ set_engine_profile('gecko')
 自包含测试使用确定性的假 canvas，不需要额外依赖。覆盖 prepare/layout/rich-inline 不变量、engine profile 选择、line-text 缓存与 custom canvas 行为：
 
 ```sh
-python test_adapt.py
+python tests/test_adapt.py
 ```
 
-`python test.py` 还会验证可选的自定义 `Intl.Segmenter` **词切分** hook，需要 `unicode-segment`：
+`python tests/test.py` 还会验证可选的自定义 `Intl.Segmenter` **词切分** hook，需要 `unicode-segment`：
 
 ```sh
 pip install -e ".[test]"
-python test.py
+python tests/test.py
 ```
 
-缺少 `unicode-segment` 时，`test.py` 只会跳过该部分。两个测试脚本目前都能通过。
+缺少 `unicode-segment` 时，`tests/test.py` 只会跳过该部分。两个测试脚本目前都能通过。
 
 ### 示例
 
-目前已移植两个示例：
+目前已移植三个示例：
 
-1. **[dragon_fast.py](./dragon_fast.py)** – 受字体和 Pygame 限制，部分字符（如阿拉伯文、emoji）可能渲染不完美。  
-2. **[editorial_engine.py](./editorial_engine.py)** – 渲染效果出色，视觉效果极佳，充分展示了排版引擎的能力。
+1. **[dragon_fast.py](./examples/dragon_fast.py)** – 受字体和 Pygame 限制，部分字符（如阿拉伯文、emoji）可能渲染不完美。
+2. **[editorial_engine.py](./examples/editorial_engine.py)** – 渲染效果出色，视觉效果极佳，充分展示了排版引擎的能力。
+3. **[rich_note.py](./examples/rich_note.py)** – 移植自上游 [rich-note 示例](https://github.com/chenglou/pretext/blob/main/pages/demos/rich-note.html)：同一段 rich-inline 中包含文本 run、链接、代码 span、原子 chip、自定义 emoji 和图片。代码 span 使用仓库内的 DejaVu Sans Mono。拖动宽度滑块可重新排版，滚轮滚动页面，Esc 退出。页面使用本地字体，字形渲染可能与浏览器不同。
 
 ### 许可证
 
