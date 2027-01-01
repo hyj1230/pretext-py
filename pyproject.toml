@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pretext-py"
-version = "0.0.9"
+version = "0.0.10"
 description = "A Python rewrite of chenglou/pretext - fast, accurate text measurement and layout."
 readme = {file = "README.md", content-type = "text/markdown"}
 # The AGPL license text ships via LICENSE and NOTICE.md carries the upstream
@@ -37,7 +37,7 @@ Source = "https://github.com/hyj1230/pretext-py"
 [project.optional-dependencies]
 canvas = ["pygame"]
 demo = ["pygame", "numpy", "Pillow"]
-test = ["unicode-segment>=0.4.4; python_version >= '3.9'"]
+test = ["unicode-segment>=0.4.4; python_version >= '3.12'"]
 
 [tool.setuptools.packages.find]
 include = ["pretext_py*"]

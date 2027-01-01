@@ -3,7 +3,7 @@
 > 第 1 批修复已完成，并已同步上游 `main` 提交 `6ed1edd`（2026-11-19）；本文前后文保留为分析与修复记录，见文末「8. 第 1 批修复记录」与「9. 上游 main 同步记录」。
 
 > 分析时间：2027-01-01 · 本地路径：`/home/tiny/deepseek-harness/INS/pretext-py`
-> 仓库：<https://github.com/hyj1230/pretext-py>（分支 `main`，最新 release `v0.0.9`）
+> 仓库：<https://github.com/hyj1230/pretext-py>（分支 `main`，最新 release `v0.0.10`）
 
 ## 1. 项目概览
 
@@ -14,7 +14,7 @@
 | 语言 | Python（纯 Python 实现，无编译扩展） |
 | 许可证 | **AGPL-3.0**（上游 pretext 为 **MIT**，两者授权不一致） |
 | 创建 / 最后提交 | 2026-06-19 / 2027-01-01 |
-| 最新版本 | `v0.0.9`（2027-01-01），同步自上游 commit `6ed1edd` |
+| 最新版本 | `v0.0.10`（2027-01-01），同步自上游 commit `6ed1edd` |
 | 热度 | 4 stars、0 fork、无 issue/PR |
 | 仓库体积 | 约 12 MB（其中 `CHSansSC.ttf` 就占 9.0 MB） |
 | 上游活跃度 | chenglou/pretext 约 5.1 万 stars，最后推送 2026-11-25；本项目已同步到上游 `main@6ed1edd` |

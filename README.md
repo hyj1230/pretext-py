@@ -27,7 +27,7 @@ pip install -e ".[demo]"      # demo dependencies
 pip install -e ".[test]"      # optional custom-segmenter tests
 ```
 
-The core library has no required third-party dependencies. Requires Python 3.8 or newer; the `test` extra (and `unicode-segment`) requires Python 3.9 or newer. The installed package contains the library only; the demos and their fonts stay in the repository.
+The core library has no required third-party dependencies. Requires Python 3.8 or newer. The optional `unicode-segment` test dependency used by the custom-segmenter tests requires Python 3.12 or newer; on older Pythons `test.py` skips that part. The installed package contains the library only; the demos and their fonts stay in the repository.
 
 ### Compatibility
 
@@ -106,7 +106,7 @@ pip install -e ".[demo]"      # 演示依赖
 pip install -e ".[test]"      # 可选的 custom segmenter 测试依赖
 ```
 
-核心库没有强制的第三方依赖。需要 Python 3.8 或更高版本；`test` extra（以及 `unicode-segment`）需要 Python 3.9 或更高版本。安装包只包含库代码，演示脚本与字体保留在仓库中。
+核心库没有强制的第三方依赖。需要 Python 3.8 或更高版本。自定义 segmenter 测试使用的可选依赖 `unicode-segment` 需要 Python 3.12 或更高版本；在更老的 Python 上，`test.py` 会跳过这一部分。安装包只包含库代码，演示脚本与字体保留在仓库中。
 
 ### 兼容性
 

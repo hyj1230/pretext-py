@@ -74,7 +74,7 @@ Segmenter.custom_word = None
 
 1. **类级别作用域**：`custom_word` 属于 `Segmenter` 类本身，修改后会影响**所有**实例（包括已创建和将来创建的）。
 2. **性能**：自定义函数每次调用 `segment()` 或 `containing()` 时都会被执行。对长字符串请确保高效实现。
-3. **测试依赖**：`test.py` 中的自定义 `custom_word` 示例依赖 `unicode-segment`（Python >= 3.9）；可通过 `pip install -e ".[test]"` 安装，未安装时该部分会被跳过。
+3. **测试依赖**：`test.py` 中的自定义 `custom_word` 示例依赖 `unicode-segment`（Python >= 3.12）；可通过 `pip install -e ".[test]"` 安装，未安装时该部分会被跳过。
 4. **已准备的 handle**：修改 `custom_word` 不会重算已经 `prepare` 的文本；如需采用新的词边界，请重新 `prepare`。
 
 ---
@@ -155,5 +155,5 @@ Segmenter.custom_word = None
 
 1. **Class-level scope**: `custom_word` belongs to the `Segmenter` class itself. Modifying it affects **all** instances (both already created and future ones).
 2. **Performance**: The custom function is executed every time `segment()` or `containing()` is called. Ensure efficient implementation for long strings.
-3. **Test dependency**: The custom `custom_word` example in `test.py` depends on `unicode-segment` (Python >= 3.9); install it with `pip install -e ".[test]"`. That part is skipped when the package is missing.
+3. **Test dependency**: The custom `custom_word` example in `test.py` depends on `unicode-segment` (Python >= 3.12); install it with `pip install -e ".[test]"`. That part is skipped when the package is missing.
 4. **Prepared handles**: Changing `custom_word` does not recompute already prepared text; prepare the text again to use the new word boundaries.
